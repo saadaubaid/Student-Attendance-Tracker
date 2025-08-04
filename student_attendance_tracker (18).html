@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>نظام تسجيل الغيابات - قسم الجغرافيا</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f9f9f9; padding: 20px; direction: rtl; text-align: right; }
+    header { text-align: center; margin-bottom: 30px; }
+    header h1 { margin-bottom: 5px; font-size: 28px; color: #2c3e50; }
+    header h2 { margin: 0; font-size: 18px; color: #7f8c8d; }
+    form, table { margin: 0 auto 30px auto; width: 90%; max-width: 800px; }
+    .form-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+    .form-row > label { flex: 1; min-width: 180px; }
+    label { display: block; margin-top: 10px; }
+    input, select, button, textarea { padding: 10px; margin-top: 5px; width: 100%; border: 1px solid #ccc; border-radius: 5px; }
+    button { background-color: #2980b9; color: white; cursor: pointer; }
+    button:hover { background-color: #3498db; }
+    table { border-collapse: collapse; width: 100%; background-color: #fff; }
+    th, td { border: 1px solid #ccc; padding: 10px; text-align: center; }
+    th { background-color: #ecf0f1; }
+    .actions button { margin: 0 5px; background-color: #c0392b; border: none; padding: 5px 10px; color: white; border-radius: 4px; cursor: pointer; }
+    .actions button:hover { background-color: #e74c3c; }
+    .export-btn { display: block; margin: 20px auto; background-color: #27ae60; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; }
+    .export-btn:hover { background-color: #2ecc71; }
+      .absence-rate {
+      font-weight: bold;
+    }
+    .highlight-absence {
+      background-color: #fce4e4;
+      color: #b30000;
+    }
+</style>
+</head>
+<body>
+  <header>
+    <img src="شعار القسم.jpeg" alt="شعار قسم الجغرافيا" style="max-height: 120px; margin-bottom: 10px;">
+    <h1>قسم الجغرافيا - نظام تسجيل الغيابات</h1>
+    <h2>كلية التربية للعلوم الإنسانية / جامعة الموصل</h2>
+  </header>
+
+  <form id="attendanceForm">
+    <div class="form-row">
+      <label>اسم الطالب:
+        <select id="studentName" required>
+          <option value="">-- اختر اسم الطالب --</option>
+        </select>
+        <textarea id="nameTextarea" rows="5" placeholder="ألصق هنا قائمة الأسماء (كل اسم في سطر مستقل)"></textarea>
+        <button type="button" onclick="insertNamesFromTextarea()" style="margin-top: 10px; background-color: #3498db;">📥 إدراج الأسماء</button>
+        <button type="button" onclick="clearStudentList()" style="margin-top: 10px; background-color: #e67e22;">🗑️ مسح جميع الأسماء</button>
+      </label>
+    </div>
+        <label>التاريخ: <input type="date" id="date" required></label>
+    <label>السبب (اختياري): <input type="text" id="reason"></label>
+    <div class="form-row">
+      <label><input type="radio" name="attendanceStatus" value="✅" required> حاضر</label>
+      <label><input type="radio" name="attendanceStatus" value="❌"> غائب</label>
+    </div>
+    <button type="submit">إضافة السجل</button>
+  </form>
+
+  <h3 style="text-align:center">🧾 قائمة الطلاب (اضغط لتسجيل الحضور أو الغياب)</h3>
+  <table id="studentList" style="width: 100%; max-width: 800px; margin: auto; background: #fff; border: 1px solid #ccc; border-radius: 8px;">
+  <thead>
+    <tr><th>اسم الطالب</th><th>حضور</th><th>غياب</th></tr>
+  </thead>
+  <tbody id="studentListBody"></tbody>
+</table>
+
+  <button class="export-btn" onclick="exportToCSV()">📤 تصدير الغيابات إلى Excel</button>
+
+  <table id="attendanceTable">
+    <thead>
+      <tr>
+        <th>تسلسل</th>
+        <th>اسم الطالب</th>
+        <th>الحضور</th>
+        <th>الغياب</th>
+                <th>التاريخ</th>
+        <th>عدد الغيابات</th>
+        <th>نسبة الغياب (%)</th>
+        <th>السبب</th>
+        <th>الخيارات</th>
+        <th>تراجع</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    const form = document.getElementById('attendanceForm');
+    const tableBody = document.querySelector('#attendanceTable tbody');
+    let records = JSON.parse(localStorage.getItem('attendanceRecords')) || [];
+
+    function saveToLocalStorage() {
+      localStorage.setItem('attendanceRecords', JSON.stringify(records));
+    }
+
+    function renderTable() {
+      function countAbsences(name) {
+        return records.filter(r => r.name === name && r.status === '❌').length;
+      }
+      function countTotal(name) {
+        return records.filter(r => r.name === name).length;
+      }
+      function calculateAbsencePercentage(name) {
+        const total = countTotal(name);
+        const absences = countAbsences(name);
+        return total > 0 ? ((absences / total) * 100).toFixed(1) + '%' : '0%';
+      }
+      function countAbsences(name) {
+        return records.filter(r => r.name === name && r.status === '❌').length;
+      }
+      tableBody.innerHTML = '';
+      records.forEach((rec, i) => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td>${i + 1}</td>
+          <td>${rec.name}</td>
+          <td>${rec.status === '✅' ? '✅' : ''}</td>
+          <td>${rec.status === '❌' ? '❌' : ''}</td>
+                    <td>${rec.date}</td>
+          <td>${countAbsences(rec.name)}</td>
+          <td class="absence-rate">${calculateAbsencePercentage(rec.name)}</td>
+          <td>${rec.reason}</td>
+          <td class="actions">
+            <button onclick="deleteRecord(${i})">حذف</button>
+          </td>
+        `;
+                if (parseFloat(calculateAbsencePercentage(rec.name)) > 25) {
+          row.classList.add('highlight-absence');
+        }
+                const undoButton = document.createElement('button');
+        undoButton.textContent = '↩️ تراجع';
+        undoButton.onclick = () => undoRecord(i);
+        const undoCell = document.createElement('td');
+        undoCell.appendChild(undoButton);
+        row.appendChild(undoCell);
+        tableBody.appendChild(row);
+      });
+    }
+
+    function deleteRecord(index) {
+      records.splice(index, 1);
+      saveToLocalStorage();
+      renderTable();
+
+    function undoRecord(index) {
+      const record = records[index];
+      if (!record || record.status === '-') return alert('لا يمكن التراجع عن هذا السجل');
+      records.splice(index, 1);
+      records.push({ name: record.name, id: '-', date: '-', status: '-', reason: '-' });
+      saveToLocalStorage();
+      renderTable();
+    }
+  textarea.value = '';
+    }
+
+    function handleQuickAttendance(name, element, status) {
+      const date = new Date().toISOString().split('T')[0];
+      const id = '-';
+      const newRecord = { name, id, date, status, reason: '-' };
+      newRecord._timestamp = Date.now();
+      records.push(newRecord);
+      saveToLocalStorage();
+      if (status === '❌') {
+        element.style.backgroundColor = '#f8d7da';
+        element.style.color = '#721c24';
+        element.style.borderColor = '#f5c6cb';
+      }
+      element.style.pointerEvents = 'none';
+      renderTable();
+    }
+
+    function insertNamesFromTextarea() {
+      const textarea = document.getElementById('nameTextarea');
+      const select = document.getElementById('studentName');
+      const list = document.getElementById('studentListBody');
+      const names = textarea.value.split('\n');
+      let count = 0;
+      names.forEach(name => {
+        const trimmed = name.trim();
+        if (trimmed && !Array.from(select.options).some(o => o.value === trimmed)) {
+        const placeholderRecord = {
+          name: trimmed,
+          id: '-',
+          date: '-',
+          status: '-',
+          reason: '-'
+        };
+        records.push(placeholderRecord);
+        saveToLocalStorage();
+          const option = document.createElement('option');
+          option.value = trimmed;
+          option.textContent = trimmed;
+          select.appendChild(option);
+
+          const row = document.createElement('tr');
+const nameCell = document.createElement('td');
+nameCell.textContent = trimmed;
+const presentCell = document.createElement('td');
+const absentCell = document.createElement('td');
+const presentBtn = document.createElement('button');
+presentBtn.textContent = '✅';
+presentBtn.style.backgroundColor = '#2ecc71';
+presentBtn.style.color = 'white';
+presentBtn.onclick = () => handleQuickAttendance(trimmed, row, '✅');
+const absentBtn = document.createElement('button');
+absentBtn.textContent = '❌';
+absentBtn.style.backgroundColor = '#e74c3c';
+absentBtn.style.color = 'white';
+absentBtn.onclick = () => handleQuickAttendance(trimmed, row, '❌');
+presentCell.appendChild(presentBtn);
+absentCell.appendChild(absentBtn);
+row.appendChild(nameCell);
+row.appendChild(presentCell);
+row.appendChild(absentCell);
+list.appendChild(row);
+
+          count++;
+        }
+      });
+      alert(count > 0 ? `تمت إضافة ${count} اسم/أسماء بنجاح.` : 'لم يتم العثور على أسماء جديدة لإضافتها.');
+    }
+
+    function clearStudentList() {
+      const select = document.getElementById('studentName');
+      select.innerHTML = '';
+      const defaultOption = document.createElement('option');
+      defaultOption.value = '';
+      defaultOption.textContent = '-- اختر اسم الطالب --';
+      select.appendChild(defaultOption);
+      document.getElementById('studentList').innerHTML = '';
+      alert('تم مسح جميع الأسماء من القائمة.');
+    }
+
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      const statusInput = document.querySelector('input[name="attendanceStatus"]:checked');
+      if (!statusInput) return alert("يرجى اختيار حالة الحضور أو الغياب");
+
+      const newRecord = {
+        name: document.getElementById('studentName').value,
+        id: document.getElementById('studentId').value || '-',
+        date: document.getElementById('date').value,
+        status: statusInput.value,
+        reason: document.getElementById('reason').value || '-' 
+      };
+      records.push(newRecord);
+      saveToLocalStorage();
+      renderTable();
+      form.reset();
+    });
+
+    function exportToCSV() {
+      const header = ["تسلسل", "اسم الطالب", "الحضور", "الغياب", "التاريخ", "عدد الغيابات", "نسبة الغياب (%)", "السبب"];
+      const csvRows = [header.join(",")];
+      records.forEach((rec, index) => {
+        const row = [
+        index + 1,
+          rec.name,
+          rec.status === '✅' ? '✅' : '',
+          rec.status === '❌' ? '❌' : '',
+                    rec.date,
+        records.filter(r => r.name === rec.name && r.status === '❌').length,
+        (function() {
+          const total = records.filter(r => r.name === rec.name).length;
+          const abs = records.filter(r => r.name === rec.name && r.status === '❌').length;
+          return total > 0 ? ((abs / total) * 100).toFixed(1) + '%' : '0%';
+        })(),
+          rec.reason
+        ];
+        csvRows.push(row.join(","));
+      });
+      const csvData = csvRows.join("\n");
+      const blob = new Blob([csvData], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", "سجل_الغيابات.csv");
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    renderTable();
+  </script>
+</body>
+</html>
